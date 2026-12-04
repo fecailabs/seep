@@ -1,9 +1,10 @@
 # seep
 
-A fast, dependency-free SQL injection scanner. seep tests every query and body parameter
-with four complementary techniques — error-based, boolean-based blind, time-based blind
-and union-based — across multiple quote contexts, and confirms each finding before
-reporting it.
+A fast, dependency-free SQL injection scanner and data-extraction engine. seep tests
+every query and body parameter with four complementary techniques — error-based,
+boolean-based blind, time-based blind and union-based — across multiple quote contexts,
+confirms each finding before reporting it, and then reads the database out through the
+same injection point.
 
 ## Features
 
@@ -18,6 +19,9 @@ reporting it.
   slow response to reproduce, suppressing network-jitter false positives.
 - **Union-based** detection that counts columns with order-by probing and confirms a
   reflected marker.
+- **Data extraction** through union, error-based, boolean-blind and time-blind channels,
+  with engine-aware SQL for MySQL/MariaDB, PostgreSQL, Microsoft SQL Server, Oracle and
+  SQLite: banner, databases, tables, columns and row dumps.
 - Query-string and `application/x-www-form-urlencoded` body parameters, across numeric,
   single-quote, double-quote and parenthesis contexts.
 - Selectable techniques, repeatable headers, cookies, method override, proxy, insecure
@@ -62,6 +66,42 @@ Select techniques and emit JSON:
 ```bash
 seep -technique bt -json "https://target.example/item?id=1"
 ```
+
+## Data extraction
+
+When any extraction flag is present, seep first locates an injectable parameter, then
+reads the database out through it. The channel is chosen automatically — union first,
+then error-based, then boolean-blind, then time-blind — or forced with `-channel`.
+
+```bash
+seep -banner "https://target.example/item?id=1"
+seep -dbs "https://target.example/item?id=1"
+seep -tables -D shop "https://target.example/item?id=1"
+seep -columns -D shop -T users "https://target.example/item?id=1"
+seep -dump -D shop -T users -C username,password -limit 50 "https://target.example/item?id=1"
+seep -dump -D shop -T users -channel boolean "https://target.example/item?id=1"
+```
+
+The engine (MySQL/MariaDB, PostgreSQL, Microsoft SQL Server, Oracle or SQLite) is
+fingerprinted from the target. Union pulls whole strings in band; error-based leaks them
+through cast and `extractvalue` errors; the blind channels recover length and each
+character by binary search, resolving character positions concurrently. `-D` scopes the
+database (the schema on PostgreSQL, the owner on Oracle); without it seep uses the
+current one.
+
+### Extraction flags
+
+| Flag | Description |
+| --- | --- |
+| `-banner` | Extract version, current database, current user and host |
+| `-current-db` / `-current-user` | Extract just the current database / user |
+| `-dbs` | Enumerate database names |
+| `-tables` | Enumerate tables (scope with `-D`) |
+| `-columns` | Enumerate columns (needs `-D` and `-T`) |
+| `-dump` | Dump rows (needs `-T`, optional `-C`, bounded by `-limit`) |
+| `-D` / `-T` / `-C` | Database, table, comma-separated columns |
+| `-limit` | Maximum rows to dump (0 means all) |
+| `-channel` | Force a channel: `union`, `error`, `boolean` or `time` |
 
 ### Options
 

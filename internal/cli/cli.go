@@ -28,6 +28,22 @@ type Config struct {
 	NoColor     bool
 	Quiet       bool
 	Version     bool
+	Banner      bool
+	CurrentDB   bool
+	CurrentUser bool
+	Databases   bool
+	ListTables  bool
+	ListColumns bool
+	Dump        bool
+	DB          string
+	Table       string
+	Column      string
+	Limit       int
+	Channel     string
+}
+
+func (c *Config) Extract() bool {
+	return c.Banner || c.CurrentDB || c.CurrentUser || c.Databases || c.ListTables || c.ListColumns || c.Dump
 }
 
 type headerList struct{ values *[]string }
@@ -59,6 +75,18 @@ func Parse(args []string) (*Config, error) {
 	set.BoolVar(&config.NoColor, "nc", false, "disable coloured output")
 	set.BoolVar(&config.Quiet, "q", false, "suppress the banner")
 	set.BoolVar(&config.Version, "version", false, "print the version and exit")
+	set.BoolVar(&config.Banner, "banner", false, "extract the database version, user and name")
+	set.BoolVar(&config.CurrentDB, "current-db", false, "extract the current database name")
+	set.BoolVar(&config.CurrentUser, "current-user", false, "extract the current database user")
+	set.BoolVar(&config.Databases, "dbs", false, "enumerate the database names")
+	set.BoolVar(&config.ListTables, "tables", false, "enumerate tables (use -D to scope)")
+	set.BoolVar(&config.ListColumns, "columns", false, "enumerate columns (use -D and -T)")
+	set.BoolVar(&config.Dump, "dump", false, "dump table rows (use -D and -T, optional -C)")
+	set.StringVar(&config.DB, "D", "", "database to operate on")
+	set.StringVar(&config.Table, "T", "", "table to operate on")
+	set.StringVar(&config.Column, "C", "", "comma-separated columns to dump")
+	set.IntVar(&config.Limit, "limit", 0, "maximum rows to dump (0 means all)")
+	set.StringVar(&config.Channel, "channel", "", "force an extraction channel: union, error, boolean, time")
 
 	flagArgs, positional := partition(args)
 	if err := set.Parse(flagArgs); err != nil {
@@ -84,6 +112,7 @@ func partition(args []string) ([]string, []string) {
 		"d": true, "X": true, "H": true, "b": true, "p": true,
 		"technique": true, "dt": true, "c": true, "t": true,
 		"delay": true, "proxy": true, "a": true, "o": true,
+		"D": true, "T": true, "C": true, "limit": true, "channel": true,
 	}
 	var flagArgs []string
 	var positional []string

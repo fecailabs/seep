@@ -8,12 +8,13 @@ import (
 
 	"github.com/fecailabs/seep/internal/banner"
 	"github.com/fecailabs/seep/internal/cli"
+	"github.com/fecailabs/seep/internal/dump"
 	"github.com/fecailabs/seep/internal/httpx"
 	"github.com/fecailabs/seep/internal/output"
 	"github.com/fecailabs/seep/internal/scan"
 )
 
-const version = "0.3.1"
+const version = "0.4.0"
 
 func main() {
 	config, err := cli.Parse(os.Args[1:])
@@ -60,8 +61,6 @@ func main() {
 		Delay:        time.Duration(config.Delay) * time.Millisecond,
 	}
 
-	findings := scan.Run(client, config.URLs, options)
-
 	sink := os.Stdout
 	if config.Output != "" {
 		file, createErr := os.Create(config.Output)
@@ -72,8 +71,14 @@ func main() {
 		defer file.Close()
 		sink = file
 	}
-
 	writer := output.New(sink, color && config.Output == "", config.JSON)
+
+	if config.Extract() {
+		exploit(client, config, options, writer)
+		return
+	}
+
+	findings := scan.Run(client, config.URLs, options)
 	if reportErr := writer.Report(findings); reportErr != nil {
 		fmt.Fprintln(os.Stderr, "write:", reportErr)
 		os.Exit(1)
@@ -81,6 +86,54 @@ func main() {
 	if !config.JSON && !config.Quiet {
 		output.New(os.Stderr, color, false).Summary(len(findings), len(config.URLs))
 	}
+}
+
+func exploit(client *httpx.Client, config *cli.Config, options scan.Options, writer *output.Writer) {
+	if !strings.Contains(options.Technique, "u") {
+		options.Technique += "u"
+	}
+	point, finding, ok := scan.Locate(client, config.URLs, options)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "no injectable parameter found")
+		os.Exit(1)
+	}
+	session, err := dump.Setup(point, finding.Database, config.Channel, config.DelayTime, config.Concurrency)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "exploit:", err)
+		os.Exit(1)
+	}
+	actions := dump.Actions{
+		Banner:      config.Banner,
+		CurrentDB:   config.CurrentDB,
+		CurrentUser: config.CurrentUser,
+		Databases:   config.Databases,
+		Tables:      config.ListTables,
+		Columns:     config.ListColumns,
+		Dump:        config.Dump,
+		DB:          config.DB,
+		Table:       config.Table,
+		Cols:        splitColumns(config.Column),
+		Limit:       config.Limit,
+	}
+	result := session.Run(actions)
+	if reportErr := writer.Exploit(finding, result); reportErr != nil {
+		fmt.Fprintln(os.Stderr, "write:", reportErr)
+		os.Exit(1)
+	}
+}
+
+func splitColumns(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		trimmed := strings.TrimSpace(part)
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func parseOnly(raw string) map[string]bool {

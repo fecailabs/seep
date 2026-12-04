@@ -36,6 +36,10 @@ func comments() []string {
 	return []string{"-- -", "#"}
 }
 
+func Comments() []string {
+	return comments()
+}
+
 type Boolean struct {
 	Prefix string
 	True   string

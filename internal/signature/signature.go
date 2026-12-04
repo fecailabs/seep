@@ -20,6 +20,7 @@ func build() []Database {
 			`Unknown column '[^']+' in 'field list'`,
 			`MariaDB server version for the right syntax`,
 			`You have an error in your SQL syntax`,
+			`FUNCTION [^ ]+ does not exist`,
 		},
 		"PostgreSQL": {
 			`PostgreSQL.*ERROR`,
@@ -29,6 +30,8 @@ func build() []Database {
 			`syntax error at or near`,
 			`invalid input syntax for (?:type |integer)`,
 			`org\.postgresql\.util\.PSQLException`,
+			`function [^()]+\([^)]*\) does not exist`,
+			`column "[^"]+" does not exist`,
 		},
 		"Microsoft SQL Server": {
 			`Microsoft SQL (?:Server|Native Client)`,
@@ -38,6 +41,8 @@ func build() []Database {
 			`Incorrect syntax near`,
 			`System\.Data\.SqlClient\.SqlException`,
 			`Conversion failed when converting`,
+			`is not a recognized built-in function name`,
+			`Invalid column name '[^']+'`,
 		},
 		"Oracle": {
 			`ORA-[0-9]{5}`,
@@ -55,6 +60,7 @@ func build() []Database {
 			`unrecognized token:`,
 			`SQL logic error`,
 			`near ".+": syntax error`,
+			`no such (?:function|column|table|collating sequence)`,
 		},
 		"IBM Db2": {
 			`CLI Driver.*DB2`,

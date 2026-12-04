@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+
+- Added a data-extraction engine. Once a parameter is confirmed injectable, seep
+  reuses the same injection point to read the database out: `-banner` (version,
+  current database, current user, host), `-dbs`, `-tables`, `-columns` and
+  `-dump`, scoped with `-D`, `-T`, `-C` and bounded by `-limit`.
+- Four extraction channels, selected automatically fastest-first or forced with
+  `-channel`: union (in-band, full strings), error-based (extractvalue chunking
+  for MySQL, cast-error leakage for PostgreSQL and SQL Server), boolean-blind and
+  time-blind (binary-search inference over length and each character, with the
+  character positions resolved concurrently).
+- Engine-aware SQL for MySQL/MariaDB, PostgreSQL, Microsoft SQL Server, Oracle and
+  SQLite, each with its own metadata catalogue, string functions, row pagination
+  and schema scoping, fingerprinted from the target rather than trusted from the
+  detection label.
+- Added "function/column/table not found" messages to the error-signature set for
+  MySQL, PostgreSQL, SQL Server and SQLite, and the blind oracle now treats any
+  database error as a false condition, so a syntax error can no longer read as a
+  true page.
+
 ## 0.3.1
 
 - Fixed a false positive in error-based detection: the injected extraction marker is now

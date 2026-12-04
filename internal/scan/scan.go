@@ -54,7 +54,7 @@ type unit struct {
 	param target
 }
 
-func Run(client *httpx.Client, targets []string, options Options) []Finding {
+func buildUnits(targets []string, options Options) []unit {
 	var units []unit
 	for _, address := range targets {
 		for _, item := range queryParams(address) {
@@ -78,6 +78,34 @@ func Run(client *httpx.Client, targets []string, options Options) []Finding {
 			}
 		}
 	}
+	return units
+}
+
+type ExploitPoint struct {
+	client  *httpx.Client
+	options Options
+	item    unit
+}
+
+func (p *ExploitPoint) Request(value string) (*httpx.Response, error) {
+	return send(p.client, p.options, p.item, value)
+}
+
+func (p *ExploitPoint) Base() string {
+	return p.item.param.value
+}
+
+func Locate(client *httpx.Client, targets []string, options Options) (*ExploitPoint, Finding, bool) {
+	for _, item := range buildUnits(targets, options) {
+		if finding, ok := probe(client, options, item); ok {
+			return &ExploitPoint{client: client, options: options, item: item}, finding, true
+		}
+	}
+	return nil, Finding{}, false
+}
+
+func Run(client *httpx.Client, targets []string, options Options) []Finding {
+	units := buildUnits(targets, options)
 
 	concurrency := options.Concurrency
 	if concurrency < 1 {
@@ -169,7 +197,11 @@ func errorBased(client *httpx.Client, options Options, item unit, baselineError 
 				continue
 			}
 			if errorEcho(response.Body, marker) {
-				return finding(item, "error", extractor.Database, item.param.value+extractor.Payload,
+				engineName := signature.Match(response.Body)
+				if engineName == "" {
+					engineName = extractor.Database
+				}
+				return finding(item, "error", engineName, item.param.value+extractor.Payload,
 					"extraction payload echoed the injected marker inside a database error"), true
 			}
 		}
