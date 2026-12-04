@@ -153,6 +153,13 @@ func probe(client *httpx.Client, options Options, item unit) (Finding, bool) {
 	return Finding{}, false
 }
 
+func errorEcho(body, marker string) bool {
+	if strings.Contains(body, "~"+marker) {
+		return true
+	}
+	return strings.Contains(body, marker) && signature.Match(body) != ""
+}
+
 func errorBased(client *httpx.Client, options Options, item unit, baselineError string) (Finding, bool) {
 	for _, prefix := range payload.Prefixes() {
 		marker := payload.Marker()
@@ -161,9 +168,9 @@ func errorBased(client *httpx.Client, options Options, item unit, baselineError 
 			if err != nil {
 				continue
 			}
-			if strings.Contains(response.Body, marker) {
+			if errorEcho(response.Body, marker) {
 				return finding(item, "error", extractor.Database, item.param.value+extractor.Payload,
-					"extraction payload echoed the injected marker in a database error"), true
+					"extraction payload echoed the injected marker inside a database error"), true
 			}
 		}
 	}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+- Fixed a false positive in error-based detection: the injected extraction marker is now
+  confirmed only inside an actual database error (a tilde-prefixed `~marker` from
+  extractvalue/updatexml, or the marker together with a database error signature), not
+  merely reflected anywhere in the response body.
+
+
 ## 0.3.0
 
 - Injection points extended beyond query and form parameters to JSON request-body string
