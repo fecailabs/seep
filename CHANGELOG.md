@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Injection points extended beyond query and form parameters to JSON request-body string
+  leaves, common request headers (User-Agent, Referer, X-Forwarded-For/Host) and cookie
+  values, which are frequent real-world SQL injection sinks.
+
 ## 0.2.0
 
 - Boolean-based detection now calibrates its decision against a two-request baseline noise

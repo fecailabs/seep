@@ -13,7 +13,7 @@ import (
 	"github.com/fecailabs/seep/internal/scan"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 func main() {
 	config, err := cli.Parse(os.Args[1:])
@@ -52,6 +52,7 @@ func main() {
 	options := scan.Options{
 		Method:       config.Method,
 		Body:         config.Data,
+		Cookie:       config.Cookie,
 		Only:         parseOnly(config.Params),
 		Technique:    config.Technique,
 		DelaySeconds: config.DelayTime,

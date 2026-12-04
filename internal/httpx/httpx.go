@@ -54,6 +54,10 @@ type Response struct {
 }
 
 func (c *Client) Send(method, target, body string) (*Response, error) {
+	return c.SendWith(method, target, body, "", nil)
+}
+
+func (c *Client) SendWith(method, target, body, contentType string, extra map[string]string) (*Response, error) {
 	var reader io.Reader
 	if body != "" {
 		reader = strings.NewReader(body)
@@ -64,7 +68,11 @@ func (c *Client) Send(method, target, body string) (*Response, error) {
 	}
 	request.Header.Set("User-Agent", c.options.Agent)
 	if body != "" && request.Header.Get("Content-Type") == "" {
-		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if contentType != "" {
+			request.Header.Set("Content-Type", contentType)
+		} else {
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
 	}
 	for _, raw := range c.options.Headers {
 		if key, value, ok := splitHeader(raw); ok {
@@ -73,6 +81,9 @@ func (c *Client) Send(method, target, body string) (*Response, error) {
 	}
 	if c.options.Cookie != "" {
 		request.Header.Set("Cookie", c.options.Cookie)
+	}
+	for key, value := range extra {
+		request.Header.Set(key, value)
 	}
 	start := time.Now()
 	response, err := c.http.Do(request)

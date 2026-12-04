@@ -1,9 +1,11 @@
 package scan
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +17,8 @@ import (
 )
 
 var errNoParam = errors.New("parameter not present")
+
+var headerPoints = []string{"User-Agent", "Referer", "X-Forwarded-For", "X-Forwarded-Host"}
 
 type Finding struct {
 	URL        string `json:"url"`
@@ -31,6 +35,7 @@ type Finding struct {
 type Options struct {
 	Method       string
 	Body         string
+	Cookie       string
 	Only         map[string]bool
 	Technique    string
 	DelaySeconds int
@@ -57,11 +62,19 @@ func Run(client *httpx.Client, targets []string, options Options) []Finding {
 				units = append(units, unit{address, item})
 			}
 		}
-		if options.Body != "" {
-			for _, item := range bodyParams(options.Body) {
-				if allowed(options.Only, item.name) {
-					units = append(units, unit{address, item})
-				}
+		for _, item := range bodyTargets(options.Body) {
+			if allowed(options.Only, item.name) {
+				units = append(units, unit{address, item})
+			}
+		}
+		for _, name := range headerPoints {
+			if allowed(options.Only, name) {
+				units = append(units, unit{address, target{name: name, where: "header", value: ""}})
+			}
+		}
+		for _, item := range cookieParams(options.Cookie) {
+			if allowed(options.Only, item.name) {
+				units = append(units, unit{address, item})
 			}
 		}
 	}
@@ -310,18 +323,165 @@ func finding(item unit, technique, database, used, detail string) Finding {
 }
 
 func send(client *httpx.Client, options Options, item unit, value string) (*httpx.Response, error) {
-	if item.param.where == "body" {
+	switch item.param.where {
+	case "body":
 		body, ok := injectBody(options.Body, item.param.name, value)
 		if !ok {
 			return nil, errNoParam
 		}
 		return client.Send("POST", item.url, body)
+	case "json":
+		body, ok := setJSON(options.Body, item.param.name, value)
+		if !ok {
+			return nil, errNoParam
+		}
+		return client.SendWith("POST", item.url, body, "application/json", nil)
+	case "header":
+		return client.SendWith(options.Method, item.url, options.Body, "", map[string]string{item.param.name: value})
+	case "cookie":
+		return client.SendWith(options.Method, item.url, options.Body, "", map[string]string{"Cookie": injectCookie(options.Cookie, item.param.name, value)})
+	default:
+		address, ok := injectQuery(item.url, item.param.name, value)
+		if !ok {
+			return nil, errNoParam
+		}
+		return client.Send(options.Method, address, options.Body)
 	}
-	address, ok := injectQuery(item.url, item.param.name, value)
-	if !ok {
-		return nil, errNoParam
+}
+
+func bodyTargets(body string) []target {
+	if body == "" {
+		return nil
 	}
-	return client.Send(options.Method, address, options.Body)
+	trimmed := strings.TrimSpace(body)
+	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+		return jsonTargets(body)
+	}
+	return bodyParams(body)
+}
+
+func jsonTargets(body string) []target {
+	var root interface{}
+	if err := json.Unmarshal([]byte(body), &root); err != nil {
+		return nil
+	}
+	var out []target
+	walkJSON(root, "", &out)
+	return out
+}
+
+func walkJSON(node interface{}, path string, out *[]target) {
+	switch value := node.(type) {
+	case map[string]interface{}:
+		keys := make([]string, 0, len(value))
+		for key := range value {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			walkJSON(value[key], path+"/"+pointerEscape(key), out)
+		}
+	case []interface{}:
+		for index := range value {
+			walkJSON(value[index], path+"/"+strconv.Itoa(index), out)
+		}
+	case string:
+		*out = append(*out, target{name: path, where: "json", value: value})
+	}
+}
+
+func setJSON(body, pointer, value string) (string, bool) {
+	var root interface{}
+	if err := json.Unmarshal([]byte(body), &root); err != nil {
+		return "", false
+	}
+	segments := strings.Split(strings.TrimPrefix(pointer, "/"), "/")
+	if !assign(root, segments, value) {
+		return "", false
+	}
+	encoded, err := json.Marshal(root)
+	if err != nil {
+		return "", false
+	}
+	return string(encoded), true
+}
+
+func assign(node interface{}, segments []string, value string) bool {
+	if len(segments) == 0 {
+		return false
+	}
+	key := pointerUnescape(segments[0])
+	switch container := node.(type) {
+	case map[string]interface{}:
+		if len(segments) == 1 {
+			container[key] = value
+			return true
+		}
+		return assign(container[key], segments[1:], value)
+	case []interface{}:
+		position, err := strconv.Atoi(key)
+		if err != nil || position < 0 || position >= len(container) {
+			return false
+		}
+		if len(segments) == 1 {
+			container[position] = value
+			return true
+		}
+		return assign(container[position], segments[1:], value)
+	default:
+		return false
+	}
+}
+
+func pointerEscape(key string) string {
+	key = strings.ReplaceAll(key, "~", "~0")
+	return strings.ReplaceAll(key, "/", "~1")
+}
+
+func pointerUnescape(key string) string {
+	key = strings.ReplaceAll(key, "~1", "/")
+	return strings.ReplaceAll(key, "~0", "~")
+}
+
+func cookieParams(cookie string) []target {
+	if cookie == "" {
+		return nil
+	}
+	var out []target
+	for _, pair := range strings.Split(cookie, ";") {
+		pair = strings.TrimSpace(pair)
+		if pair == "" {
+			continue
+		}
+		name, value, _ := strings.Cut(pair, "=")
+		name = strings.TrimSpace(name)
+		if name != "" {
+			out = append(out, target{name: name, where: "cookie", value: strings.TrimSpace(value)})
+		}
+	}
+	return out
+}
+
+func injectCookie(cookie, name, value string) string {
+	var parts []string
+	replaced := false
+	for _, pair := range strings.Split(cookie, ";") {
+		trimmed := strings.TrimSpace(pair)
+		if trimmed == "" {
+			continue
+		}
+		key, _, _ := strings.Cut(trimmed, "=")
+		if strings.TrimSpace(key) == name {
+			parts = append(parts, name+"="+value)
+			replaced = true
+		} else {
+			parts = append(parts, trimmed)
+		}
+	}
+	if !replaced {
+		parts = append(parts, name+"="+value)
+	}
+	return strings.Join(parts, "; ")
 }
 
 func queryParams(address string) []target {
