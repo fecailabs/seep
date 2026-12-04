@@ -7,11 +7,13 @@ reporting it.
 
 ## Features
 
-- **Error-based** detection with error-message signatures for MySQL/MariaDB, PostgreSQL,
-  Microsoft SQL Server, Oracle, SQLite and IBM Db2, each drawn from the engine's own
-  diagnostics, only reported when the baseline response carried no such error.
-- **Boolean-based blind** detection that compares true and false conditions against the
-  baseline with a response-similarity measure and confirms over two independent rounds.
+- **Error-based** detection with marker-carrying extraction payloads (extractvalue,
+  updatexml, cast and convert) confirmed by the echoed marker, backed by error-message
+  signatures for MySQL/MariaDB, PostgreSQL, Microsoft SQL Server, Oracle, SQLite and IBM
+  Db2 drawn from each engine's own diagnostics.
+- **Boolean-based blind** detection that calibrates against a two-request baseline noise
+  floor, normalises out the echoed injection value, adds OR-based payloads and confirms
+  over two independent rounds, so it survives dynamic pages and reflected input.
 - **Time-based blind** detection that injects an engine-specific delay and requires the
   slow response to reproduce, suppressing network-jitter false positives.
 - **Union-based** detection that counts columns with order-by probing and confirms a

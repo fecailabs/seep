@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+- Boolean-based detection now calibrates its decision against a two-request baseline noise
+  floor and normalises out the echoed injection value, removing false positives from
+  reflected payloads and false negatives on dynamic pages.
+- Error-based detection adds marker-carrying extraction payloads (extractvalue, updatexml,
+  cast and convert) that confirm by echoing an injected marker and no longer disable
+  themselves when the baseline already contains a database error.
+- Boolean payloads now include OR-based variants, which reveal injection on endpoints whose
+  base query returns an empty result set.
+- Time-based detection confirms with a doubled-delay scaling check, rejecting constant
+  slow endpoints and load-induced jitter.
+- Union column counting detects the boundary by response divergence as well as errors and
+  reports an unknown count rather than guessing twelve.
+
 ## 0.1.0
 
 Initial release.

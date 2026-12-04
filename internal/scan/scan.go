@@ -103,11 +103,19 @@ func Run(client *httpx.Client, targets []string, options Options) []Finding {
 }
 
 func probe(client *httpx.Client, options Options, item unit) (Finding, bool) {
-	baseline, err := send(client, options, item, item.param.value)
+	firstBase, err := send(client, options, item, item.param.value)
 	if err != nil {
 		return Finding{}, false
 	}
-	baselineError := signature.Match(baseline.Body)
+	secondBase, err := send(client, options, item, item.param.value)
+	if err != nil {
+		return Finding{}, false
+	}
+	baselineError := signature.Match(firstBase.Body)
+	noise := detect.Similarity(
+		detect.Normalize(firstBase.Body, item.param.value),
+		detect.Normalize(secondBase.Body, item.param.value),
+	)
 
 	if strings.Contains(options.Technique, "e") {
 		if finding, ok := errorBased(client, options, item, baselineError); ok {
@@ -115,12 +123,12 @@ func probe(client *httpx.Client, options Options, item unit) (Finding, bool) {
 		}
 	}
 	if strings.Contains(options.Technique, "b") {
-		if finding, ok := booleanBased(client, options, item, baseline.Body); ok {
+		if finding, ok := booleanBased(client, options, item, firstBase.Body, noise); ok {
 			return finding, true
 		}
 	}
 	if strings.Contains(options.Technique, "t") {
-		if finding, ok := timeBased(client, options, item, baseline.Elapsed); ok {
+		if finding, ok := timeBased(client, options, item, firstBase.Elapsed); ok {
 			return finding, true
 		}
 	}
@@ -133,6 +141,19 @@ func probe(client *httpx.Client, options Options, item unit) (Finding, bool) {
 }
 
 func errorBased(client *httpx.Client, options Options, item unit, baselineError string) (Finding, bool) {
+	for _, prefix := range payload.Prefixes() {
+		marker := payload.Marker()
+		for _, extractor := range payload.Extractors(prefix, marker) {
+			response, err := send(client, options, item, item.param.value+extractor.Payload)
+			if err != nil {
+				continue
+			}
+			if strings.Contains(response.Body, marker) {
+				return finding(item, "error", extractor.Database, item.param.value+extractor.Payload,
+					"extraction payload echoed the injected marker in a database error"), true
+			}
+		}
+	}
 	if baselineError != "" {
 		return Finding{}, false
 	}
@@ -149,49 +170,49 @@ func errorBased(client *httpx.Client, options Options, item unit, baselineError 
 	return Finding{}, false
 }
 
-func booleanBased(client *httpx.Client, options Options, item unit, baselineBody string) (Finding, bool) {
+func booleanBased(client *httpx.Client, options Options, item unit, baselineBody string, noise float64) (Finding, bool) {
+	normalizedBase := detect.Normalize(baselineBody, item.param.value)
 	for _, prefix := range payload.Prefixes() {
-		if confirmBoolean(client, options, item, baselineBody, prefix) {
-			pair := payload.Booleans(prefix)[0]
-			return finding(item, "boolean", "", item.param.value+pair.True,
-				"true and false conditions produced consistently different responses"), true
+		first := payload.Booleans(prefix)
+		second := payload.Booleans(prefix)
+		for index := range first {
+			if checkBoolean(client, options, item, normalizedBase, noise, first[index]) &&
+				checkBoolean(client, options, item, normalizedBase, noise, second[index]) {
+				return finding(item, "boolean", "", item.param.value+first[index].True,
+					"true and false conditions diverged below the calibrated noise floor over two rounds"), true
+			}
 		}
 	}
 	return Finding{}, false
 }
 
-func confirmBoolean(client *httpx.Client, options Options, item unit, baselineBody, prefix string) bool {
-	rounds := 0
-	for _, pair := range append(payload.Booleans(prefix), payload.Booleans(prefix)...) {
-		truthy, err := send(client, options, item, item.param.value+pair.True)
-		if err != nil {
-			return false
-		}
-		falsy, err := send(client, options, item, item.param.value+pair.False)
-		if err != nil {
-			return false
-		}
-		trueBase := detect.Similarity(truthy.Body, baselineBody)
-		trueFalse := detect.Similarity(truthy.Body, falsy.Body)
-		if trueBase >= 0.95 && trueFalse <= 0.90 {
-			rounds++
-			if rounds >= 2 {
-				return true
-			}
-			continue
-		}
+func checkBoolean(client *httpx.Client, options Options, item unit, normalizedBase string, noise float64, pair payload.Boolean) bool {
+	truthy, err := send(client, options, item, item.param.value+pair.True)
+	if err != nil {
 		return false
 	}
-	return false
+	falsy, err := send(client, options, item, item.param.value+pair.False)
+	if err != nil {
+		return false
+	}
+	trueBody := detect.Normalize(truthy.Body, item.param.value+pair.True)
+	falseBody := detect.Normalize(falsy.Body, item.param.value+pair.False)
+	trueFalse := detect.Similarity(trueBody, falseBody)
+	trueBase := detect.Similarity(trueBody, normalizedBase)
+	falseBase := detect.Similarity(falseBody, normalizedBase)
+	return trueFalse < noise-0.04 && trueBase > falseBase
 }
 
 func timeBased(client *httpx.Client, options Options, item unit, baseline time.Duration) (Finding, bool) {
-	threshold := time.Duration(options.DelaySeconds) * time.Second * 4 / 5
+	seconds := options.DelaySeconds
+	threshold := time.Duration(seconds) * time.Second * 4 / 5
 	if baseline >= threshold {
 		return Finding{}, false
 	}
 	for _, prefix := range payload.Prefixes() {
-		for _, candidate := range payload.Times(prefix, options.DelaySeconds) {
+		candidates := payload.Times(prefix, seconds)
+		doubles := payload.Times(prefix, seconds*2)
+		for index, candidate := range candidates {
 			first, err := send(client, options, item, item.param.value+candidate)
 			if err != nil || first.Elapsed < threshold {
 				continue
@@ -200,8 +221,14 @@ func timeBased(client *httpx.Client, options Options, item unit, baseline time.D
 			if err != nil || second.Elapsed < threshold {
 				continue
 			}
+			if index < len(doubles) {
+				scaled, scaleErr := send(client, options, item, item.param.value+doubles[index])
+				if scaleErr != nil || scaled.Elapsed < time.Duration(seconds*2)*time.Second*4/5 {
+					continue
+				}
+			}
 			return finding(item, "time", engine(candidate), item.param.value+candidate,
-				"injected delay reproduced a response time at or above the threshold twice"), true
+				"injected delay reproduced above the threshold and scaled with a doubled delay"), true
 		}
 	}
 	return Finding{}, false
@@ -229,25 +256,29 @@ func unionBased(client *httpx.Client, options Options, item unit) (Finding, bool
 }
 
 func columnCount(client *httpx.Client, options Options, item unit, prefix string) int {
-	last := 0
-	for column := 1; column <= 12; column++ {
-		errored := false
-		for _, candidate := range payload.OrderBy(prefix, column) {
-			response, err := send(client, options, item, item.param.value+candidate)
-			if err != nil {
-				continue
-			}
-			if signature.Match(response.Body) != "" {
-				errored = true
-				break
-			}
-		}
-		if errored {
-			break
-		}
-		last = column
+	reference, err := firstOrderBy(client, options, item, prefix, 1)
+	if err != nil || signature.Match(reference) != "" {
+		return 0
 	}
-	return last
+	for column := 2; column <= 12; column++ {
+		body, err := firstOrderBy(client, options, item, prefix, column)
+		if err != nil {
+			return 0
+		}
+		if signature.Match(body) != "" || detect.Similarity(body, reference) < 0.9 {
+			return column - 1
+		}
+	}
+	return 0
+}
+
+func firstOrderBy(client *httpx.Client, options Options, item unit, prefix string, column int) (string, error) {
+	candidates := payload.OrderBy(prefix, column)
+	response, err := send(client, options, item, item.param.value+candidates[0])
+	if err != nil {
+		return "", err
+	}
+	return response.Body, nil
 }
 
 func engine(candidate string) string {

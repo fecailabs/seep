@@ -13,7 +13,7 @@ import (
 	"github.com/fecailabs/seep/internal/scan"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 func main() {
 	config, err := cli.Parse(os.Args[1:])

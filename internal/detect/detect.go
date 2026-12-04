@@ -2,6 +2,13 @@ package detect
 
 import "strings"
 
+func Normalize(body, strip string) string {
+	if strip == "" {
+		return body
+	}
+	return strings.ReplaceAll(body, strip, "")
+}
+
 func Similarity(left, right string) float64 {
 	if left == right {
 		return 1
