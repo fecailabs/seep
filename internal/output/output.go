@@ -60,11 +60,32 @@ func (w *Writer) Exploit(finding scan.Finding, result dump.Result) error {
 		w.field("current user", info.CurrentUser)
 		w.field("hostname", info.Hostname)
 	}
+	if result.DBA != "" {
+		fmt.Fprintf(w.target, "    current user is DBA: %s\n", result.DBA)
+	}
 	if result.Databases != nil {
 		fmt.Fprintf(w.target, "    databases (%d):\n", len(result.Databases))
 		for _, name := range result.Databases {
 			fmt.Fprintf(w.target, "      %s\n", name)
 		}
+	}
+	if result.Users != nil {
+		fmt.Fprintf(w.target, "    users (%d):\n", len(result.Users))
+		for _, name := range result.Users {
+			fmt.Fprintf(w.target, "      %s\n", name)
+		}
+	}
+	if result.Passwords != nil {
+		fmt.Fprintf(w.target, "    credentials (%d):\n", len(result.Passwords))
+		for _, pair := range result.Passwords {
+			fmt.Fprintf(w.target, "      %s\n", pair)
+		}
+	}
+	if result.Query != "" {
+		fmt.Fprintf(w.target, "    query %s\n      %s\n", result.Query, result.QueryValue)
+	}
+	if result.File != "" {
+		fmt.Fprintf(w.target, "    file %s:\n%s\n", result.File, result.FileData)
 	}
 	if result.Tables != nil {
 		fmt.Fprintf(w.target, "    tables in %s (%d):\n", result.Database, len(result.Tables))

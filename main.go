@@ -14,7 +14,7 @@ import (
 	"github.com/fecailabs/seep/internal/scan"
 )
 
-const version = "0.4.0"
+const version = "0.5.0"
 
 func main() {
 	config, err := cli.Parse(os.Args[1:])
@@ -110,9 +110,15 @@ func exploit(client *httpx.Client, config *cli.Config, options scan.Options, wri
 		Tables:      config.ListTables,
 		Columns:     config.ListColumns,
 		Dump:        config.Dump,
+		Users:       config.Users,
+		Passwords:   config.Passwords,
+		IsDBA:       config.IsDBA,
+		SQLQuery:    config.SQLQuery,
+		FileRead:    config.FileRead,
 		DB:          config.DB,
 		Table:       config.Table,
 		Cols:        splitColumns(config.Column),
+		Start:       config.Start,
 		Limit:       config.Limit,
 	}
 	result := session.Run(actions)

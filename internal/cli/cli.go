@@ -35,15 +35,23 @@ type Config struct {
 	ListTables  bool
 	ListColumns bool
 	Dump        bool
+	Users       bool
+	Passwords   bool
+	IsDBA       bool
+	SQLQuery    string
+	FileRead    string
 	DB          string
 	Table       string
 	Column      string
+	Start       int
 	Limit       int
 	Channel     string
 }
 
 func (c *Config) Extract() bool {
-	return c.Banner || c.CurrentDB || c.CurrentUser || c.Databases || c.ListTables || c.ListColumns || c.Dump
+	return c.Banner || c.CurrentDB || c.CurrentUser || c.Databases || c.ListTables ||
+		c.ListColumns || c.Dump || c.Users || c.Passwords || c.IsDBA ||
+		c.SQLQuery != "" || c.FileRead != ""
 }
 
 type headerList struct{ values *[]string }
@@ -86,6 +94,12 @@ func Parse(args []string) (*Config, error) {
 	set.StringVar(&config.Table, "T", "", "table to operate on")
 	set.StringVar(&config.Column, "C", "", "comma-separated columns to dump")
 	set.IntVar(&config.Limit, "limit", 0, "maximum rows to dump (0 means all)")
+	set.IntVar(&config.Start, "start", 0, "first row offset to dump")
+	set.BoolVar(&config.Users, "users", false, "enumerate database user accounts")
+	set.BoolVar(&config.Passwords, "passwords", false, "enumerate database user password hashes")
+	set.BoolVar(&config.IsDBA, "is-dba", false, "check whether the current user is a database administrator")
+	set.StringVar(&config.SQLQuery, "sql-query", "", "extract the result of a single SQL expression")
+	set.StringVar(&config.FileRead, "file-read", "", "read a server-side file through the injection")
 	set.StringVar(&config.Channel, "channel", "", "force an extraction channel: union, error, boolean, time")
 
 	flagArgs, positional := partition(args)
@@ -113,6 +127,7 @@ func partition(args []string) ([]string, []string) {
 		"technique": true, "dt": true, "c": true, "t": true,
 		"delay": true, "proxy": true, "a": true, "o": true,
 		"D": true, "T": true, "C": true, "limit": true, "channel": true,
+		"start": true, "sql-query": true, "file-read": true,
 	}
 	var flagArgs []string
 	var positional []string

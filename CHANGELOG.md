@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- Added arbitrary extraction with `-sql-query`: read the scalar result of any SQL
+  expression through the injection.
+- Added credential and privilege enumeration: `-users` lists database accounts,
+  `-passwords` lists accounts with their stored password hashes (mysql.user,
+  pg_shadow, sys.sql_logins, sys.user$), and `-is-dba` reports whether the current
+  user is an administrator.
+- Added `-file-read` to read a server-side file through the injection
+  (LOAD_FILE on MySQL, pg_read_file on PostgreSQL, OPENROWSET on SQL Server).
+- Added `-start` to begin a dump at a row offset, alongside `-limit`.
+
 ## 0.4.0
 
 - Added a data-extraction engine. Once a parameter is confirmed injectable, seep
