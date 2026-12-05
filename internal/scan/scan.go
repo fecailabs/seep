@@ -41,6 +41,7 @@ type Options struct {
 	DelaySeconds int
 	Concurrency  int
 	Delay        time.Duration
+	Tamper       func(string) string
 }
 
 type target struct {
@@ -362,6 +363,9 @@ func finding(item unit, technique, database, used, detail string) Finding {
 }
 
 func send(client *httpx.Client, options Options, item unit, value string) (*httpx.Response, error) {
+	if options.Tamper != nil && value != item.param.value {
+		value = options.Tamper(value)
+	}
 	switch item.param.where {
 	case "body":
 		body, ok := injectBody(options.Body, item.param.name, value)

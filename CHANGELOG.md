@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+- Added `-tamper`: payload transforms applied to every injected request, so a
+  confirmed injection and its extraction survive naive input filters —
+  `space2comment`, `randomcase`, `equaltolike` and `versioned` (MySQL
+  `/*! */`), composable in order.
+- Added `-dump-all`: dump every non-system table of a database in one run.
+- Added `-csv`: render dumps as CSV, with the database and table as leading
+  columns, suitable for a file or a pipe.
+- System databases and schemas (information_schema, mysql, pg_catalog, msdb,
+  Oracle dictionary schemas, `sqlite_%`, and the rest) are now filtered from
+  `-dbs`, `-tables` and `-dump-all` by default; `-system` includes them.
+
 ## 0.5.0
 
 - Added arbitrary extraction with `-sql-query`: read the scalar result of any SQL

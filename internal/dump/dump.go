@@ -127,9 +127,11 @@ type Actions struct {
 	Tables      bool
 	Columns     bool
 	Dump        bool
+	DumpAll     bool
 	Users       bool
 	Passwords   bool
 	IsDBA       bool
+	System      bool
 	SQLQuery    string
 	FileRead    string
 	DB          string
@@ -147,6 +149,7 @@ type Result struct {
 	Tables     []string `json:"tables,omitempty"`
 	Columns    []Column `json:"columns,omitempty"`
 	Dump       *Table   `json:"dump,omitempty"`
+	Dumps      []Table  `json:"dumps,omitempty"`
 	Users      []string `json:"users,omitempty"`
 	Passwords  []string `json:"passwords,omitempty"`
 	Query      string   `json:"query,omitempty"`
@@ -154,6 +157,41 @@ type Result struct {
 	File       string   `json:"file,omitempty"`
 	FileData   string   `json:"file_data,omitempty"`
 	Errors     []string `json:"errors,omitempty"`
+}
+
+func (s *Session) filterSystem(names []string, includeSystem bool) []string {
+	if includeSystem {
+		return names
+	}
+	blocked := systemSchemas(s.dialect.Name)
+	var out []string
+	for _, name := range names {
+		lower := strings.ToLower(strings.TrimSpace(name))
+		if blocked[lower] || strings.HasPrefix(lower, "sqlite_") {
+			continue
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+func systemSchemas(engine string) map[string]bool {
+	var names []string
+	switch engine {
+	case "MySQL":
+		names = []string{"information_schema", "mysql", "performance_schema", "sys"}
+	case "PostgreSQL":
+		names = []string{"template0", "template1", "pg_catalog", "information_schema"}
+	case "Microsoft SQL Server":
+		names = []string{"master", "model", "msdb", "tempdb"}
+	case "Oracle":
+		names = []string{"sys", "system", "outln", "xdb", "ctxsys", "mdsys", "dbsnmp", "appqossys", "gsmadmin_internal", "ordsys", "lbacsys", "wmsys"}
+	}
+	blocked := make(map[string]bool, len(names))
+	for _, name := range names {
+		blocked[name] = true
+	}
+	return blocked
 }
 
 func (s *Session) resolveDB(given string) string {
@@ -196,7 +234,7 @@ func (s *Session) Run(actions Actions) Result {
 		result.DBA = s.DBA()
 	}
 	if actions.Databases {
-		result.Databases = s.Databases()
+		result.Databases = s.filterSystem(s.Databases(), actions.System)
 		if len(result.Databases) == 0 {
 			result.Errors = append(result.Errors, "no databases enumerated")
 		}
@@ -216,7 +254,7 @@ func (s *Session) Run(actions Actions) Result {
 	if actions.Tables {
 		db := s.resolveDB(actions.DB)
 		result.Database = db
-		result.Tables = s.Tables(db)
+		result.Tables = s.filterSystem(s.Tables(db), actions.System)
 		if len(result.Tables) == 0 {
 			result.Errors = append(result.Errors, "no tables enumerated for "+db)
 		}
@@ -245,6 +283,22 @@ func (s *Session) Run(actions Actions) Result {
 			} else {
 				result.Dump = &table
 			}
+		}
+	}
+	if actions.DumpAll {
+		db := s.resolveDB(actions.DB)
+		result.Database = db
+		names := s.filterSystem(s.Tables(db), actions.System)
+		if len(names) == 0 {
+			result.Errors = append(result.Errors, "no tables to dump for "+db)
+		}
+		for _, name := range names {
+			table, err := s.DumpTable(db, name, nil, actions.Start, actions.Limit)
+			if err != nil {
+				result.Errors = append(result.Errors, name+": "+err.Error())
+				continue
+			}
+			result.Dumps = append(result.Dumps, table)
 		}
 	}
 	if actions.SQLQuery != "" {

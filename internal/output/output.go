@@ -1,6 +1,7 @@
 package output
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ type Writer struct {
 	target io.Writer
 	color  bool
 	json   bool
+	CSV    bool
 }
 
 func New(target io.Writer, color, asJSON bool) *Writer {
@@ -49,6 +51,9 @@ func (w *Writer) Exploit(finding scan.Finding, result dump.Result) error {
 		encoder := json.NewEncoder(w.target)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(Exploited{Finding: finding, Result: result})
+	}
+	if w.CSV {
+		return w.dumpCSV(result)
 	}
 	fmt.Fprintf(w.target, "%s %s\n", w.tag(finding.Technique), finding.URL)
 	fmt.Fprintf(w.target, "    param %s (%s) via %s\n", finding.Param, finding.Where, finding.Technique)
@@ -106,10 +111,35 @@ func (w *Writer) Exploit(finding scan.Finding, result dump.Result) error {
 	if result.Dump != nil {
 		w.table(result.Dump)
 	}
+	for index := range result.Dumps {
+		w.table(&result.Dumps[index])
+	}
 	for _, message := range result.Errors {
 		fmt.Fprintf(w.target, "    ! %s\n", message)
 	}
 	return nil
+}
+
+func (w *Writer) dumpCSV(result dump.Result) error {
+	tables := result.Dumps
+	if result.Dump != nil {
+		tables = append([]dump.Table{*result.Dump}, tables...)
+	}
+	writer := csv.NewWriter(w.target)
+	for _, table := range tables {
+		header := append([]string{"database", "table"}, table.Header...)
+		if err := writer.Write(header); err != nil {
+			return err
+		}
+		for _, row := range table.Rows {
+			record := append([]string{table.Database, table.Name}, row...)
+			if err := writer.Write(record); err != nil {
+				return err
+			}
+		}
+	}
+	writer.Flush()
+	return writer.Error()
 }
 
 func (w *Writer) field(label, value string) {

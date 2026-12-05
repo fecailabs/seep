@@ -35,9 +35,11 @@ type Config struct {
 	ListTables  bool
 	ListColumns bool
 	Dump        bool
+	DumpAll     bool
 	Users       bool
 	Passwords   bool
 	IsDBA       bool
+	System      bool
 	SQLQuery    string
 	FileRead    string
 	DB          string
@@ -46,11 +48,13 @@ type Config struct {
 	Start       int
 	Limit       int
 	Channel     string
+	Tamper      string
+	CSV         bool
 }
 
 func (c *Config) Extract() bool {
 	return c.Banner || c.CurrentDB || c.CurrentUser || c.Databases || c.ListTables ||
-		c.ListColumns || c.Dump || c.Users || c.Passwords || c.IsDBA ||
+		c.ListColumns || c.Dump || c.DumpAll || c.Users || c.Passwords || c.IsDBA ||
 		c.SQLQuery != "" || c.FileRead != ""
 }
 
@@ -100,6 +104,10 @@ func Parse(args []string) (*Config, error) {
 	set.BoolVar(&config.IsDBA, "is-dba", false, "check whether the current user is a database administrator")
 	set.StringVar(&config.SQLQuery, "sql-query", "", "extract the result of a single SQL expression")
 	set.StringVar(&config.FileRead, "file-read", "", "read a server-side file through the injection")
+	set.BoolVar(&config.DumpAll, "dump-all", false, "dump every non-system table of the database")
+	set.BoolVar(&config.System, "system", false, "include system databases and schemas in enumeration")
+	set.StringVar(&config.Tamper, "tamper", "", "comma-separated payload transforms: space2comment, randomcase, equaltolike, versioned")
+	set.BoolVar(&config.CSV, "csv", false, "render dumps as CSV")
 	set.StringVar(&config.Channel, "channel", "", "force an extraction channel: union, error, boolean, time")
 
 	flagArgs, positional := partition(args)
@@ -127,7 +135,7 @@ func partition(args []string) ([]string, []string) {
 		"technique": true, "dt": true, "c": true, "t": true,
 		"delay": true, "proxy": true, "a": true, "o": true,
 		"D": true, "T": true, "C": true, "limit": true, "channel": true,
-		"start": true, "sql-query": true, "file-read": true,
+		"start": true, "sql-query": true, "file-read": true, "tamper": true,
 	}
 	var flagArgs []string
 	var positional []string

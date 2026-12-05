@@ -12,9 +12,10 @@ import (
 	"github.com/fecailabs/seep/internal/httpx"
 	"github.com/fecailabs/seep/internal/output"
 	"github.com/fecailabs/seep/internal/scan"
+	"github.com/fecailabs/seep/internal/tamper"
 )
 
-const version = "0.5.0"
+const version = "0.6.0"
 
 func main() {
 	config, err := cli.Parse(os.Args[1:])
@@ -60,6 +61,14 @@ func main() {
 		Concurrency:  config.Concurrency,
 		Delay:        time.Duration(config.Delay) * time.Millisecond,
 	}
+	if names := splitColumns(config.Tamper); len(names) > 0 {
+		for _, name := range names {
+			if !tamper.Known(name) {
+				fmt.Fprintln(os.Stderr, "unknown tamper:", name)
+			}
+		}
+		options.Tamper = tamper.Chain(names)
+	}
 
 	sink := os.Stdout
 	if config.Output != "" {
@@ -72,6 +81,7 @@ func main() {
 		sink = file
 	}
 	writer := output.New(sink, color && config.Output == "", config.JSON)
+	writer.CSV = config.CSV
 
 	if config.Extract() {
 		exploit(client, config, options, writer)
@@ -110,9 +120,11 @@ func exploit(client *httpx.Client, config *cli.Config, options scan.Options, wri
 		Tables:      config.ListTables,
 		Columns:     config.ListColumns,
 		Dump:        config.Dump,
+		DumpAll:     config.DumpAll,
 		Users:       config.Users,
 		Passwords:   config.Passwords,
 		IsDBA:       config.IsDBA,
+		System:      config.System,
 		SQLQuery:    config.SQLQuery,
 		FileRead:    config.FileRead,
 		DB:          config.DB,
